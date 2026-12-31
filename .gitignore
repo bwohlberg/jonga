@@ -10,3 +10,5 @@ jonga.egg-info
 .ipynb_checkpoints
 *.svg
 
+.coverage
+coverage.xml

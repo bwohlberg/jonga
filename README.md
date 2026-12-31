@@ -4,6 +4,7 @@
 [![Conda Forge Release](https://img.shields.io/conda/vn/conda-forge/jonga.svg)](https://anaconda.org/conda-forge/jonga)
 [![Conda Forge Downloads](https://img.shields.io/conda/dn/conda-forge/jonga.svg)](https://anaconda.org/conda-forge/jonga)
 [![Supported Python Versions](https://img.shields.io/badge/python-3.11+-green.svg)](https://github.com/bwohlberg/jonga)
+[![Test Coverage](https://codecov.io/gh/bwohlberg/jonga/graph/badge.svg)](https://codecov.io/gh/bwohlberg/jonga)
 [![Package License](https://img.shields.io/pypi/l/jonga.svg)](https://github.com/bwohlberg/jonga)
 [![Binder](http://mybinder.org/badge.svg)](https://mybinder.org/v2/gh/bwohlberg/jonga/master?filepath=examples/index.ipynb)
 
