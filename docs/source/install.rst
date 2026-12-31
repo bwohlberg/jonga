@@ -57,7 +57,7 @@ included `Jupyter Notebook <http://jupyter.org/>`_ examples.
 Package `pytest <https://github.com/pytest-dev/pytest>`_ is
 required to run the tests (``pytest`` in the repository root directory).
 
-Packages `sphinx <http://www.sphinx-doc.org/en/stable>`_,
+Packages `sphinx <https://www.sphinx-doc.org/>`_,
 `sphinx-bootstrap-theme
 <http://ryan-roemer.github.io/sphinx-bootstrap-theme/README.html>`_,
 and `numpydoc <https://github.com/numpy/numpydoc>`_ are required to

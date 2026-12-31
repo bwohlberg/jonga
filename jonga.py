@@ -1,4 +1,4 @@
-# Copyright (C) 2017-2018,2024 by Brendt Wohlberg <brendt@ieee.org>
+# Copyright (C) 2017-2026 by Brendt Wohlberg <brendt@ieee.org>
 # All rights reserved. GPLv2+ License.
 
 """Call tracing for class method inheritance documentation"""
@@ -14,7 +14,7 @@ from types import FunctionType
 import pygraphviz as pgv
 
 
-__version__ = '0.0.5b1'
+__version__ = '0.0.5'
 __author__ = """Brendt Wohlberg <brendt@ieee.org>"""
 
 

@@ -40,7 +40,7 @@ included [Jupyter Notebook](http://jupyter.org/) examples.
 Package [pytest](https://github.com/pytest-dev/pytest) is
 required to run the tests (`pytest` in the repository root directory).
 
-Packages [sphinx](http://www.sphinx-doc.org/en/stable),
+Packages [sphinx](https://www.sphinx-doc.org/),
 [sphinx-bootstrap-theme](http://ryan-roemer.github.io/sphinx-bootstrap-theme/README.html),
 and [numpydoc](https://github.com/numpy/numpydoc) are required to build
 the documentation (`make html` in the `docs` directory).
