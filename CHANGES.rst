@@ -6,7 +6,20 @@ Jonga Release Notes
 Version 0.0.5   (not yet released)
 ----------------------------------
 
-- Various minor fixes and improvements
+- Python 3.11 or greater is now required
+- Fixed failure under Python 3.13 and later
+- Function names are now obtained from code objects, making tracing much
+  faster; generated methods (e.g. of dataclasses) are now recorded
+- Replaced functions current_function, function_qname, and function_fqname
+  with current_function_name
+- Fixed error in jonga.CallTracer.graph when a calling function is not in
+  any group, and duplicate group entries when tracing is restarted
+- Unspecified font and size options are no longer passed to graphviz as the
+  string 'None'
+- jonga.CallTracer.stop now restores any previously active trace function
+- jonga.ContextCallTracer no longer generates a graph if an exception is
+  raised within the context
+- Example files are no longer installed in share/doc
 
 
 Version 0.0.4   (2018-11-12)

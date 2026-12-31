@@ -3,7 +3,7 @@
 [![PyPi Downloads](https://static.pepy.tech/personalized-badge/jonga?period=total&left_color=grey&right_color=brightgreen&left_text=downloads)](https://pepy.tech/project/jonga)
 [![Conda Forge Release](https://img.shields.io/conda/vn/conda-forge/jonga.svg)](https://anaconda.org/conda-forge/jonga)
 [![Conda Forge Downloads](https://img.shields.io/conda/dn/conda-forge/jonga.svg)](https://anaconda.org/conda-forge/jonga)
-[![Supported Python Versions](https://img.shields.io/badge/python-3.3+-green.svg)](https://github.com/bwohlberg/jonga)
+[![Supported Python Versions](https://img.shields.io/badge/python-3.11+-green.svg)](https://github.com/bwohlberg/jonga)
 [![Package License](https://img.shields.io/pypi/l/jonga.svg)](https://github.com/bwohlberg/jonga)
 [![Binder](http://mybinder.org/badge.svg)](https://mybinder.org/v2/gh/bwohlberg/jonga/master?filepath=examples/index.ipynb)
 
@@ -27,17 +27,7 @@ classes within a hierarchy of derived classes.
 
 ## Requirements
 
-The primary requirement is Python 3.3 or greater (this packages is *not*
-compatible with Python 2), imposed by the use of the `__qualname__`
-function attribute and
-[inspect.getclosurevars](https://docs.python.org/3/library/inspect.html#inspect.getclosurevars).
-The `__qualname__` attribute could be replaced in earlier versions of
-Python by [qualname](https://github.com/wbolster/qualname), but there is
-no obvious replacement for
-[inspect.getclosurevars](https://docs.python.org/3/library/inspect.html#inspect.getclosurevars),
-which was introduced in Python 3.3.
-
-The other major requirement is
+The requirements are Python 3.11 or greater and
 [pygraphviz](https://pygraphviz.github.io/).
 
 
