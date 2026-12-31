@@ -219,3 +219,197 @@ def test_context_exception(tmp_path):
     with pytest.raises(ValueError, match='original'):
         with jonga.ContextCallTracer(tracer(), str(pth)):
             raise ValueError('original')
+
+
+# Coverage tools cannot monitor code that is run by a trace function, so the
+# following tests call the relevant functions directly, without tracing.
+
+def name_here():
+    """Name of the calling function, as determined by jonga."""
+    return jonga.current_function_name(sys._getframe(1))
+
+
+def named(fnc):
+    @functools.wraps(fnc)
+    def wrapper(*args, key=None):
+        return name_here(), fnc(*args)
+    return wrapper
+
+
+def self_named(fnc):
+    @functools.wraps(fnc)
+    def wrapper(self):
+        return name_here(), fnc(self)
+    return wrapper
+
+
+def make_method(empty):
+    """Construct a method with an optionally empty closure cell."""
+    def method(self):
+        if self is None:
+            return value
+        return name_here()
+    if not empty:
+        value = 1
+    return method
+
+
+class Names:
+
+    def plain(self):
+        return name_here()
+
+    @named
+    def first(self):
+        return name_here()
+
+    @named
+    def second(self):
+        return name_here()
+
+    @self_named
+    def third(self):
+        return name_here()
+
+    @classmethod
+    @named
+    def cmethod(cls):
+        return name_here()
+
+    @staticmethod
+    @named
+    def smethod(obj):
+        return name_here()
+
+    @property
+    @self_named
+    def prop(self):
+        return name_here()
+
+    empty = make_method(True)
+    filled = make_method(False)
+
+    def __del__(self):
+        names.append(name_here())
+
+
+class SubNames(Names):
+    pass
+
+
+names = []
+
+
+@pytest.mark.parametrize('cls', [Names, SubNames])
+def test_method_names(cls):
+    obj = cls()
+    assert obj.plain() == (__name__, 'Names.plain')
+    # Both the wrapper and the wrapped function have the same name
+    for mth in ('first', 'second'):
+        assert getattr(obj, mth)() == ((__name__, f'Names.{mth}'),) * 2
+    assert obj.third() == ((__name__, 'Names.third'),) * 2
+    assert cls.cmethod() == ((__name__, 'Names.cmethod'),) * 2
+    assert cls.smethod(obj) == ((__name__, 'Names.smethod'),) * 2
+    assert obj.prop == ((__name__, 'Names.prop'),) * 2
+
+
+def test_empty_closure_cell():
+    prefix = 'make_method.<locals>.method'
+    assert Names().empty() == (__name__, prefix)
+    assert Names().filled() == (__name__, prefix)
+
+
+def test_function_names():
+    @named
+    def fnc(*args):
+        return name_here()
+
+    local = 'test_function_names.<locals>.fnc'
+    # The wrapper is not a method, so cannot be found via its arguments
+    for args in ((), (1,)):
+        assert fnc(*args) == ((__name__, 'named.<locals>.wrapper'),
+                              (__name__, local))
+    assert (lambda: name_here())() == \
+        (__name__, 'test_function_names.<locals>.<lambda>')
+
+
+def test_finaliser_ignored():
+    names.clear()
+    obj = Names()
+    del obj
+    assert names == [(__name__, '')]
+
+
+class Direct:
+    """Pass the frame of a method call directly to the trace function."""
+
+    def __init__(self, ct, event='call'):
+        self.ct = ct
+        self.event = event
+
+    def outer(self):
+        self.inner()
+
+    def inner(self):
+        assert self.ct._trace(sys._getframe(), self.event, None) is None
+
+
+def test_trace_function():
+    ct = tracer()
+    d = Direct(ct)
+    d.outer()
+    d.outer()
+    assert ct.calls == {('Direct.outer', 'Direct.inner'): 2}
+    assert ct.fncts == {'Direct.outer': [2, 0], 'Direct.inner': [0, 2]}
+
+
+def test_trace_function_unmodified_names():
+    ct = jonga.CallTracer()
+    Direct(ct).outer()
+    assert ct.calls == {(f'{__name__}.Direct.outer',
+                         f'{__name__}.Direct.inner'): 1}
+
+
+@pytest.mark.parametrize('filters', [
+    {'srcmodflt': '^other'}, {'srcmodflt': '.*', 'dstmodflt': '^other'},
+    {'srcqnmflt': '^Other'}, {'srcqnmflt': '.*', 'dstqnmflt': '^Other'}])
+def test_trace_function_filters(filters):
+    ct = jonga.CallTracer(**filters)
+    Direct(ct).outer()
+    assert not ct.calls and not ct.fncts
+
+
+def test_trace_function_ignored():
+    # Only function calls are recorded
+    ct = jonga.CallTracer()
+    Direct(ct, event='return').outer()
+    assert not ct.calls
+
+    # Finalisers are not recorded
+    class Final(Direct):
+        def __del__(self):
+            self.inner()
+
+    obj = Final(ct)
+    del obj
+    assert not ct.calls
+
+
+def test_trace_function_skips_jonga(monkeypatch):
+    ct = jonga.CallTracer()
+    monkeypatch.setattr(jonga, '__name__', __name__)
+    Direct(ct).outer()
+    assert not ct.calls
+
+
+def test_graph_dot(tmp_path):
+    pth = tmp_path / 'graph.dot'
+    trace(B().run, srcqnmflt='^[AB]').graph(str(pth))
+    assert '"A.run" -> "B.step"' in pth.read_text(encoding='utf-8')
+
+
+def test_graph_colours():
+    ct = trace(B().run, srcqnmflt='^[AB]', grpflt=r'^[^\.]*')
+    g = ct.graph(clrgen=lambda n: ['red', 'blue'][:n])
+    assert g.get_node('A.run').attr['fillcolor'] == 'red'
+    assert g.get_node('B.step').attr['fillcolor'] == 'blue'
