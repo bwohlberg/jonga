@@ -1,16 +1,15 @@
-# -*- coding: utf-8 -*-
 # Copyright (C) 2017-2018,2024 by Brendt Wohlberg <brendt@ieee.org>
 # All rights reserved. GPLv2+ License.
 
 """Call tracing for class method inheritance documentation"""
 
-import os
-import gc
 import inspect
+import os
 import re
 import sys
-if sys.version_info < (3, 3):
-    raise RuntimeError('Module jonga requires Python version 3.3 or greater')
+from collections import Counter, defaultdict
+from functools import partial
+from types import FunctionType
 
 import pygraphviz as pgv
 
@@ -19,12 +18,51 @@ __version__ = '0.0.5b1'
 __author__ = """Brendt Wohlberg <brendt@ieee.org>"""
 
 
-__modulename__ = sys.modules[__name__].__name__
+# Functions typically called at unpredictable times by the garbage collector
+# (object finalisers and weak reference callbacks), which are never recorded
+_IGNORED_FUNCTIONS = frozenset(('__del__', '_remove', '_removeHandlerRef'))
 
 
-def current_function(frame):
+
+def _is_running(fnc, frame):
     """
-    Get reference to currently running function from inspect/trace stack frame.
+    Determine whether a function is the one being run in a stack frame.
+
+    Parameters
+    ----------
+    fnc : function reference
+      A function reference
+    frame : stack frame
+      Stack frame obtained via trace or inspect
+
+    Returns
+    -------
+    running : bool
+      True if the function is being run in the frame
+    """
+
+    code = frame.f_code
+    if fnc.__code__ is not code:
+        return False
+    # Functions constructed by the same decorator share a code object, but
+    # differ in the values of their closure variables
+    f_locals = frame.f_locals
+    for name, cell in zip(code.co_freevars, fnc.__closure__ or ()):
+        try:
+            value = cell.cell_contents
+        except ValueError:
+            # Cell is empty
+            continue
+        if name not in f_locals or f_locals[name] is not value:
+            return False
+    return True
+
+
+
+def _find_method(frame):
+    """
+    Find the method being run in a stack frame by searching the class
+    of the first argument.
 
     Parameters
     ----------
@@ -33,78 +71,33 @@ def current_function(frame):
 
     Returns
     -------
-    fnc : function reference
-      Currently running function
+    fnc : function reference or None
+      Currently running method, or None if it could not be found
     """
-
-    if frame is None:
-        return None
 
     code = frame.f_code
-    # Attempting to extract the function reference for these calls appears
-    # to be problematic
-    if code.co_name == '__del__' or code.co_name == '_remove' or \
-       code.co_name == '_removeHandlerRef':
-        return None
-
-    try:
-        # Solution follows suggestion at http://stackoverflow.com/a/37099372
-        lst = [referer for referer in gc.get_referrers(code)
-               if getattr(referer, "__code__", None) is code and
-               inspect.getclosurevars(referer).nonlocals.items() <=
-               frame.f_locals.items()]
-        if lst:
-            return lst[0]
-        else:
+    if code.co_argcount > 0:
+        arg = frame.f_locals.get(code.co_varnames[0])
+    elif code.co_flags & inspect.CO_VARARGS:
+        # Decorator wrapper functions often only have a *args parameter,
+        # the name of which follows those of any keyword-only parameters
+        args = frame.f_locals.get(code.co_varnames[code.co_kwonlyargcount])
+        if not args:
             return None
-    except ValueError:
-        # inspect.getclosurevars can fail with ValueError: Cell is empty
+        arg = args[0]
+    else:
         return None
-
-
-
-def function_qname(fnc):
-    """
-    Get qualified name of a function (the fully qualified name without
-    the module prefix).
-
-    Parameters
-    ----------
-    fnc : function reference
-      A function reference
-
-    Returns
-    -------
-    fqn : string
-      The qualified name the function
-    """
-
-    if fnc is None:
-        return ''
-    else:
-        return fnc.__qualname__
-
-
-
-def function_fqname(fnc):
-    """
-    Get fully qualified name of a function.
-
-    Parameters
-    ----------
-    fnc : function reference
-      A function reference
-
-    Returns
-    -------
-    fqn : string
-      The fully qualified name the function
-    """
-
-    if fnc is None:
-        return ''
-    else:
-        return fnc.__module__ + '.' + fnc.__qualname__
+    cls = arg if issubclass(type(arg), type) else type(arg)
+    for base in type.__dict__['__mro__'].__get__(cls):
+        for attr in tuple(vars(base).values()):
+            # Class and static methods wrap the underlying function
+            if isinstance(attr, (classmethod, staticmethod)):
+                attr = attr.__func__
+            elif isinstance(attr, property):
+                attr = attr.fget
+            if isinstance(attr, FunctionType) and _is_running(attr, frame):
+                return attr
+    return None
 
 
 
@@ -115,30 +108,60 @@ def current_module_name(frame):
 
     Parameters
     ----------
-    frame : stack frame
+    frame : stack frame or None
       Stack frame obtained via trace or inspect
 
     Returns
     -------
     modname : string
-      Currently running function module name
+      Currently running function module name, or an empty string if it
+      is not available
     """
 
     if frame is None:
-        return None
-
-    if hasattr(frame.f_globals, '__name__'):
-        return frame.f_globals['__name__']
-    else:
-        mod = inspect.getmodule(frame)
-        if mod is None:
-            return ''
-        else:
-            return mod.__name__
+        return ''
+    return frame.f_globals.get('__name__') or ''
 
 
 
-class CallTracer(object):
+def current_function_name(frame):
+    """
+    Get module and qualified name of currently running function from
+    inspect/trace stack frame.
+
+    Parameters
+    ----------
+    frame : stack frame or None
+      Stack frame obtained via trace or inspect
+
+    Returns
+    -------
+    modname : string
+      Name of the module in which the function is defined
+    qname : string
+      The qualified name of the function (the fully qualified name without
+      the module prefix), or an empty string if there is no function to
+      be recorded
+    """
+
+    modname = current_module_name(frame)
+    if frame is None or frame.f_code.co_name in _IGNORED_FUNCTIONS:
+        return modname, ''
+
+    qname = frame.f_code.co_qualname
+    # The name in the code object is that given where the function was
+    # defined. It is not useful for methods constructed within some other
+    # function (e.g. by a decorator, or by dataclass or namedtuple), for
+    # which the function object usually has a more meaningful name.
+    if '<' in qname:
+        fnc = _find_method(frame)
+        if fnc is not None:
+            return fnc.__module__ or modname, fnc.__qualname__
+    return modname, qname
+
+
+
+class CallTracer:
     """
     Manage construction of a call graph for methods within a class hierarchy.
     """
@@ -175,37 +198,32 @@ class CallTracer(object):
           attributes from node names. If None, href attributes are not defined.
         """
 
-        # Regex for caller function module filtering
+        # Regexes for caller and called function module filtering
         if srcmodflt is None:
             srcmodflt = '.*'
-        # Regex for called function module filtering
         if dstmodflt is None:
             dstmodflt = srcmodflt
-        # Compiled regex for caller function module filtering
         self.srcmodflt = re.compile(srcmodflt)
-        # Compiled regex for called function module filtering
         self.dstmodflt = re.compile(dstmodflt)
 
-        # Regex for caller function qname filtering
+        # Regexes for caller and called function qname filtering
         if srcqnmflt is None:
             srcqnmflt = '.*'
-        # Regex for called function qname filtering
         if dstqnmflt is None:
             dstqnmflt = srcqnmflt
-        # Compiled regex for caller function qname filtering
         self.srcqnmflt = re.compile(srcqnmflt)
-        # Compiled regex for called function qname filtering
         self.dstqnmflt = re.compile(dstqnmflt)
 
         # Regex pair for function name replacement
         self.fnmsub = fnmsub
         # Regex for constructing function grouping string
-        if grpflt is None:
-            self.grpflt = None
-        else:
-            self.grpflt = re.compile(grpflt)
+        self.grpflt = None if grpflt is None else re.compile(grpflt)
         # Regex for link target construction
         self.lnksub = lnksub
+
+        # Trace function to be restored when tracing is stopped
+        self._active = False
+        self._prevtrace = None
 
         # Initialise dicts for recording call information
         self.reset()
@@ -219,10 +237,9 @@ class CallTracer(object):
 
         # Dict associating function name with list containing counts
         # of occurrences in caller and called roles
-        self.fncts = {}
-        # Dict associating tuple of (caller,called) function names
-        # with counts of such calls
-        self.calls = {}
+        self.fncts = defaultdict(lambda: [0, 0])
+        # Counts of calls for each tuple of (caller, called) function names
+        self.calls = Counter()
         # Dict associating group match string with corresponding functions
         self.group = {}
 
@@ -242,7 +259,7 @@ class CallTracer(object):
 
         # Avoid tracing the tracer (specifically, call from
         # ContextCallTracer.__exit__ to CallTracer.stop)
-        if src_mod == __modulename__ or dst_mod == __modulename__:
+        if __name__ in (src_mod, dst_mod):
             return
 
         # Apply source and destination module filters
@@ -251,74 +268,65 @@ class CallTracer(object):
         if not self.dstmodflt.match(dst_mod):
             return
 
-        # Get calling and called functions
-        src_func = current_function(frame.f_back)
-        dst_func = current_function(frame)
+        # Get calling and called function names
+        src_mod, src_name = current_function_name(frame.f_back)
+        dst_mod, dst_name = current_function_name(frame)
+
+        # Only record calls for which both functions are known
+        if not src_name or not dst_name:
+            return
 
         # Filter calling and called functions by qnames
-        if not self.srcqnmflt.match(function_qname(src_func)):
+        if not self.srcqnmflt.match(src_name):
             return
-        if not self.dstqnmflt.match(function_qname(dst_func)):
+        if not self.dstqnmflt.match(dst_name):
             return
 
         # Get calling and called function full names
-        src_name = function_fqname(src_func)
-        dst_name = function_fqname(dst_func)
+        src_name = f'{src_mod}.{src_name}'
+        dst_name = f'{dst_mod}.{dst_name}'
 
         # Modify full function names if necessary
         if self.fnmsub is not None:
             src_name = re.sub(self.fnmsub[0], self.fnmsub[1], src_name)
             dst_name = re.sub(self.fnmsub[0], self.fnmsub[1], dst_name)
 
-        # Update calling function count
-        if src_func is not None:
-            if src_name in self.fncts:
-                self.fncts[src_name][0] += 1
-            else:
-                self.fncts[src_name] = [1, 0]
-
-        # Update called function count
-        if dst_func is not None and src_func is not None:
-            if dst_name in self.fncts:
-                self.fncts[dst_name][1] += 1
-            else:
-                self.fncts[dst_name] = [0, 1]
-
-        # Update caller/calling pair count
-        if dst_func is not None and src_func is not None:
-            key = (src_name, dst_name)
-            if key in self.calls:
-                self.calls[key] += 1
-            else:
-                self.calls[key] = 1
+        # Update calling function, called function, and call counts
+        self.fncts[src_name][0] += 1
+        self.fncts[dst_name][1] += 1
+        self.calls[src_name, dst_name] += 1
 
 
     def start(self):
-        """Start tracing."""
+        """
+        Start tracing. Any trace function that is already active (e.g. that
+        of a debugger or coverage tool) is suspended until :meth:`stop` is
+        called.
+        """
 
+        if not self._active:
+            self._prevtrace = sys.gettrace()
+            self._active = True
         sys.settrace(self._trace)
 
 
     def stop(self):
-        """Stop tracing."""
+        """Stop tracing, restoring any previously active trace function."""
 
         # Stop tracing
-        sys.settrace(None)
+        if self._active:
+            sys.settrace(self._prevtrace)
+            self._active = False
+            self._prevtrace = None
 
-        # Build group structure if group filter is defined
+        # Build group structure if group filter is defined. It is rebuilt
+        # from scratch since calls accumulate if tracing is restarted.
+        self.group = {}
         if self.grpflt is not None:
-            # Iterate over graph nodes (functions)
-            for k in self.fncts:
-                # Construct group identity string
-                m = self.grpflt.search(k)
-                # If group identity string found, append current node
-                # to that group
+            for fnc in self.fncts:
+                m = self.grpflt.search(fnc)
                 if m is not None:
-                    ms = m.group(0)
-                    if ms in self.group:
-                        self.group[ms].append(k)
-                    else:
-                        self.group[ms] = [k, ]
+                    self.group.setdefault(m.group(0), []).append(fnc)
 
 
 
@@ -344,9 +352,7 @@ class CallTracer(object):
         """
 
         n0 = n if n == 1 else n-1
-        clst = ['%f,%f,%f' % (h0 + hr*hi/n0, 0.35, 0.85) for
-                hi in range(n)]
-        return clst
+        return [f'{h0 + hr*hi/n0:f},{0.35:f},{0.85:f}' for hi in range(n)]
 
 
     def graph(self, fnm=None, size=None, fntsz=None, fntfm=None, clrgen=None,
@@ -364,7 +370,7 @@ class CallTracer(object):
           Graph image size specification string.
         fntsz : int or None, optional (default None)
           Font size for text.
-        fntnm : string or None, optional (default None)
+        fntfm : string or None, optional (default None)
           Font family specification string.
         clrgen : function or None, optional (default None)
           Function to call to generate the group colours. This function
@@ -386,56 +392,61 @@ class CallTracer(object):
 
         # Default colour generation function
         if clrgen is None:
-            clrgen = lambda n: self._clrgen(n, 0.330, 0.825)
+            clrgen = partial(self._clrgen, h0=0.330, hr=0.825)
 
         # Generate color list
         clrlst = clrgen(len(self.group))
 
+        # Options that are not specified must be omitted since pygraphviz
+        # would convert None to a string
+        font = {}
+        if fntsz is not None:
+            font['fontsize'] = fntsz
+        if fntfm is not None:
+            font['fontname'] = fntfm
+        gattr = dict(font)
+        if size is not None:
+            gattr['size'] = size
+
         # Initialise a pygraphviz graph
         g = pgv.AGraph(strict=False, directed=True, landscape=False,
-                       rankdir='LR', newrank=True, fontsize=fntsz,
-                       fontname=fntfm, size=size, ratio='compress',
-                       color='black', bgcolor='#ffffff00')
+                       rankdir='LR', newrank=True, ratio='compress',
+                       color='black', bgcolor='#ffffff00', **gattr)
         # Set graph attributes
         g.node_attr.update(penwidth=0.25, shape='box', style='rounded,filled')
 
         # Iterate over functions adding them as graph nodes
-        for k in self.fncts:
-            g.add_node(k, fontsize=fntsz, fontname=fntfm)
+        for fnc, (_, ncalled) in self.fncts.items():
+            g.add_node(fnc, **font)
             # If lnksub regex pair is provided, compute an href link
             # target from the node name and add it as an attribute to
             # the node
             if self.lnksub is not None:
-                lnktgt = re.sub(self.lnksub[0], self.lnksub[1], k)
-                g.get_node(k).attr.update(href=lnktgt, target="_top")
+                lnktgt = re.sub(self.lnksub[0], self.lnksub[1], fnc)
+                g.get_node(fnc).attr.update(href=lnktgt, target="_top")
             # If function has no calls to it, set its rank to "source"
-            if self.fncts[k][1] == 0:
-                g.get_node(k).attr.update(rank='source')
+            if ncalled == 0:
+                g.get_node(fnc).attr.update(rank='source')
 
         # If groups defined, construct a subgraph for each and add the
         # nodes in each group to the corresponding subgraph
-        if self.group:
-            fngrpnm = {}
-            # Iterate over group number/group name pairs
-            for k in zip(range(len(self.group)), sorted(self.group)):
-                g.add_subgraph(self.group[k[1]], name='cluster_' + k[1],
-                               label=k[1], penwidth=2, style='dotted',
-                               pencolor=clrlst[k[0]])
-                # Iterate over nodes in current group
-                for l in self.group[k[1]]:
-                    # Create record of function group number
-                    fngrpnm[l] = k[0]
-                    # Set common group colour for current node
-                    g.get_node(l).attr.update(fillcolor=clrlst[k[0]])
+        fncclr = {}
+        for clr, (grp, members) in zip(clrlst, sorted(self.group.items())):
+            g.add_subgraph(members, name=f'cluster_{grp}', label=grp,
+                           penwidth=2, style='dotted', pencolor=clr)
+            # Set common group colour for nodes in current group
+            for fnc in members:
+                fncclr[fnc] = clr
+                g.get_node(fnc).attr.update(fillcolor=clr)
 
         # Iterate over function calls, adding each as an edge
-        for k in self.calls:
-            # If groups defined, set edge colour according to group of
-            # calling function, otherwise set a standard colour
-            if self.group:
-                g.add_edge(k[0], k[1], penwidth=2, color=clrlst[fngrpnm[k[0]]])
+        for src, dst in self.calls:
+            # Set edge colour according to group of calling function, or
+            # to a standard colour if it is not a member of a group
+            if src in fncclr:
+                g.add_edge(src, dst, penwidth=2, color=fncclr[src])
             else:
-                g.add_edge(k[0], k[1], color='grey')
+                g.add_edge(src, dst, color='grey')
 
         # Call layout program
         g.layout(prog=prog)
@@ -445,16 +456,14 @@ class CallTracer(object):
             ext = os.path.splitext(fnm)[1]
             if ext == '.dot':
                 g.write(fnm)
+            elif ext == '.svg' and rmsz:
+                img = g.draw(format='svg').decode('utf-8')
+                img = re.sub(r'\n<svg width="[^"]*" height="[^"]*"',
+                             r'\n<svg', img, count=1)
+                with open(fnm, 'w', encoding='utf-8') as fd:
+                    fd.write(img)
             else:
-                if ext == '.svg' and rmsz:
-                    img = g.draw(format='svg').decode('utf-8')
-                    cp = re.compile(r'\n<svg width=\"[^\"]*\" '
-                                    'height=\"[^\"]*\"')
-                    img = cp.sub(r'\n<svg', img, count=1)
-                    with open(fnm, 'w') as fd:
-                        fd.write(img)
-                else:
-                    g.draw(fnm)
+                g.draw(fnm)
 
         # Return graph object
         return g
@@ -464,21 +473,18 @@ class CallTracer(object):
         """Get string representation."""
 
         s = ''
-        for k in self.fncts:
-            s += '%-40s   %2d  %2d\n' % (k, self.fncts[k][0], self.fncts[k][1])
-        for k in self.calls:
-            s += '%-35s  ->  %-35s  %2d\n' % (k[0], k[1], self.calls[k])
-        for k in self.group:
-            s += '%s\n    ' % k
-            for l in self.group[k]:
-                s += '%s  ' % l
-            s += '\n'
+        for fnc, (ncaller, ncalled) in self.fncts.items():
+            s += f'{fnc:<40}   {ncaller:2d}  {ncalled:2d}\n'
+        for (src, dst), count in self.calls.items():
+            s += f'{src:<35}  ->  {dst:<35}  {count:2d}\n'
+        for grp, members in self.group.items():
+            s += f'{grp}\n    ' + ''.join(f'{fnc}  ' for fnc in members) + '\n'
         return s
 
 
 
 
-class ContextCallTracer(object):
+class ContextCallTracer:
     """
     A wrapper class for :class:`CallTracer` that enables its use as a
     context manager. At the end of the context a call graph image is
@@ -517,17 +523,14 @@ class ContextCallTracer(object):
 
     def __exit__(self, extype, value, traceback):
         """
-        Stop the call tracer and return True if no exception was raised
-        within the 'with' block, otherwise return False.
+        Stop the call tracer and, if no exception was raised within the
+        'with' block, generate the call graph. Exceptions are propagated.
         """
 
         self.ct.stop()
-        if self.pth is not None:
+        if extype is None and self.pth is not None:
             self.ct.graph(self.pth, **self.kwargs)
-        if extype:
-            return False
-        else:
-            return True
+        return False
 
 
     def calltracer(self):

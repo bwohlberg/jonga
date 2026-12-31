@@ -2,7 +2,7 @@ Installation
 ============
 
 The simplest way to install the most recent release of Jonga from
-`PyPI <https://pypi.python.org/pypi/jonga/>`_ is
+`PyPI <https://pypi.org/project/jonga/>`_ is
 
 ::
 
@@ -12,36 +12,24 @@ The simplest way to install the most recent release of Jonga from
 Jonga can also be installed from source, either from the development
 version from `GitHub <https://github.com/bwohlberg/jonga>`_, or from
 a release source package downloaded from `PyPI
-<https://pypi.python.org/pypi/jonga/>`_.
+<https://pypi.org/project/jonga/>`_.
 
 To install the development version from `GitHub
 <https://github.com/bwohlberg/jonga>`_ do
 
 ::
 
-    git clone git://github.com/bwohlberg/jonga.git
+    git clone https://github.com/bwohlberg/jonga.git
 
 followed by
 
 ::
 
    cd jonga
-   python setup.py build
-   python setup.py install
-
-The install command will usually have to be performed with root
-permissions, e.g. on Ubuntu Linux
-
-::
-
-   sudo -H python setup.py install
+   pip install .
 
 The procedure for installing from a source package downloaded from `PyPI
-<https://pypi.python.org/pypi/jonga/>`_ is similar.
-
-Note that under Ubuntu Linux, in the commands listed above, ``python``
-and ``pip`` should be replaced with ``python3`` and ``pip3``
-respectively.
+<https://pypi.org/project/jonga/>`_ is similar.
 
 
 Jonga can also be installed as a `conda <https://conda.io/docs/>`__ package from the `conda-forge <https://conda-forge.org/>`__ channel
@@ -56,17 +44,7 @@ Jonga can also be installed as a `conda <https://conda.io/docs/>`__ package from
 Requirements
 ------------
 
-The primary requirement is Python 3.3 or greater (this packages is
-*not* compatible with Python 2), imposed by the use of the
-``__qualname__`` function attribute and `inspect.getclosurevars
-<https://docs.python.org/3/library/inspect.html#inspect.getclosurevars>`_.
-The ``__qualname__`` attribute could be replaced in earlier versions
-of Python by `qualname <https://github.com/wbolster/qualname>`_, but
-there is no obvious replacement for `inspect.getclosurevars
-<https://docs.python.org/3/library/inspect.html#inspect.getclosurevars>`_,
-which was introduced in Python 3.3.
-
-The other major requirement is `pygraphviz <https://pygraphviz.github.io/>`_.
+The requirements are Python 3.11 or greater and `pygraphviz <https://pygraphviz.github.io/>`_.
 
 
 
@@ -77,7 +55,7 @@ Package `matplotlib <http://matplotlib.org>`_ is required to run the
 included `Jupyter Notebook <http://jupyter.org/>`_ examples.
 
 Package `pytest <https://github.com/pytest-dev/pytest>`_ is
-required to run the tests (``pytest`` in the in the repository root directory).
+required to run the tests (``pytest`` in the repository root directory).
 
 Packages `sphinx <http://www.sphinx-doc.org/en/stable>`_,
 `sphinx-bootstrap-theme

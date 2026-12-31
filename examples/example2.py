@@ -32,7 +32,9 @@ if __name__ == "__main__":
 
     # Define custom colour generation function by calling default
     # colour generation function with different parameters
-    clrgen = lambda n: jonga.CallTracer._clrgen(n, 0.330, 0.330)
+    def clrgen(n):
+        return jonga.CallTracer._clrgen(n, 0.330, 0.330)
+
     # Write graph in dot format with custom colours
     ct.graph('example2b.dot', clrgen=clrgen)
     # Write graph in SVG format with custom colours

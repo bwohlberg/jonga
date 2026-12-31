@@ -1,6 +1,4 @@
-#-*- coding: utf-8 -*-
-
-class A(object):
+class A:
 
     def __init__(self):
 
@@ -26,12 +24,12 @@ class B1(A):
 
     def __init__(self):
 
-        super(B1, self).__init__()
+        super().__init__()
         self.b1 = 1
 
 
     def step1(self):
-        super(B1, self).step1()
+        super().step1()
 
 
     def sb1(self):
@@ -44,12 +42,12 @@ class B2(A):
 
     def __init__(self):
 
-        super(B2, self).__init__()
+        super().__init__()
         self.b2 = 2
 
 
     def step2(self):
-        super(B2, self).step2()
+        super().step2()
 
 
     def sb2(self):
@@ -62,13 +60,13 @@ class C(B1, B2):
 
     def __init__(self):
 
-        super(C, self).__init__()
+        super().__init__()
         self.c = 3
 
 
     def step1(self):
-        super(C, self).step1()
+        super().step1()
 
 
     def step2(self):
-        super(C, self).step2()
+        super().step2()

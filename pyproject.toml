@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jonga"
+description = "Jonga: Python function call graph visualization"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+authors = [{name = "Brendt Wohlberg", email = "brendt@ieee.org"}]
+keywords = ["Function call graph", "Module documentation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+    "Topic :: Software Development :: Documentation",
+]
+dependencies = ["pygraphviz"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+tests = ["pytest"]
+docs = ["sphinx", "numpydoc", "sphinx_bootstrap_theme"]
+
+[project.urls]
+Homepage = "https://github.com/bwohlberg/jonga"
+Documentation = "https://jonga.readthedocs.io/"
+
+[tool.setuptools]
+py-modules = ["jonga"]
+
+[tool.setuptools.dynamic]
+version = {attr = "jonga.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
