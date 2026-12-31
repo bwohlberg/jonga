@@ -3,6 +3,12 @@ Jonga Release Notes
 ====================
 
 
+Version 0.0.6   (not yet released)
+----------------------------------
+
+- No changes yet
+
+
 Version 0.0.5   (2026-12-31)
 ----------------------------
 

@@ -14,7 +14,7 @@ from types import FunctionType
 import pygraphviz as pgv
 
 
-__version__ = '0.0.5'
+__version__ = '0.0.6b1'
 __author__ = """Brendt Wohlberg <brendt@ieee.org>"""
 
 
