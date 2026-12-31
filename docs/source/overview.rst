@@ -15,7 +15,7 @@ vizualizations for inclusion within package documentation. In
 particular, none of these other packages correctly identifies method
 classes within a hierarchy of derived classes.
 
-Jonga is used to generate call graphs to help document the relatively complex class structure in the `SPORCO <http://sporco.readthedocs.io/en/latest/>`_ package, as illustrated in `this example <http://sporco.readthedocs.io/en/latest/_static/jonga/cbpdndl_solve.svg>`_ (note that the method names are clickable, linking to the corresponding entries in the documentation).
+Jonga is used to generate call graphs to help document the relatively complex class structure in the `SPORCO <http://sporco.readthedocs.io/en/latest/>`_ package, as illustrated in `this example <https://sporco.readthedocs.io/en/latest/_images/cbpdndl_solve.svg>`_ (note that the method names are clickable, linking to the corresponding entries in the documentation).
 
 
 

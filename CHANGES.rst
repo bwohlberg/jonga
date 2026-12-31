@@ -3,8 +3,8 @@ Jonga Release Notes
 ====================
 
 
-Version 0.0.5   (not yet released)
-----------------------------------
+Version 0.0.5   (2026-12-31)
+----------------------------
 
 - Python 3.11 or greater is now required
 - Fixed failure under Python 3.13 and later
